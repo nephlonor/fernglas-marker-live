@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Fernglas-Marker Live</title>
+<style>
+/* Vollbild-Demo: echtes Kamerabild als Blick durchs Fernglas, Leuchtring als Overlay */
+:root { --ink: #e8ece9; --muted: #9aa59f; --accent: #ffb000; --panel: rgba(20, 24, 22, .82); }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; color: var(--ink);
+  font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#bild { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#oben { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px;
+  display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; pointer-events: none; }
+#status { flex: 1 1 100%; text-align: center; background: var(--panel); border-radius: 8px; padding: 6px 10px; font-variant-numeric: tabular-nums;
+  font-size: 15px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.werkzeug { display: flex; gap: 6px; pointer-events: auto; }
+#unten { position: fixed; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom));
+  display: grid; justify-items: center; gap: 10px; padding: 0 14px; }
+button { font: 600 15px system-ui, sans-serif; color: var(--ink); background: var(--panel);
+  border: 1px solid #3a433e; border-radius: 8px; padding: 9px 12px; min-height: 44px; cursor: pointer; }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#knopf { width: 84px; height: 84px; border-radius: 50%; padding: 0; background: var(--accent); color: #171000;
+  border: 4px solid rgba(255,255,255,.85); font-size: 14px; touch-action: none; box-shadow: 0 2px 12px rgba(0,0,0,.6); }
+#knopf:active { filter: brightness(1.2); transform: scale(.96); }
+#knopf-hilfe { background: var(--panel); border-radius: 8px; padding: 4px 10px; font-size: 13px; color: var(--muted); text-align: center; }
+#start { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: #050605; }
+#start > div { max-width: 420px; display: grid; gap: 14px; text-align: center; }
+#start h1 { font-size: 26px; margin: 0; }
+#start p { margin: 0; color: var(--muted); }
+#los { background: var(--accent); color: #171000; border: 0; font-size: 18px; padding: 14px; }
+#meldung { color: #ff8a6a; min-height: 1.4em; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="bild" aria-label="Kamerabild im Fernglas-Sichtkreis mit Leuchtring"></canvas>
+<video id="video" playsinline muted hidden></video>
+
+<div id="oben" hidden>
+  <div id="status">Bereit</div>
+  <div class="werkzeug">
+    <button id="zoom" type="button" aria-label="Vergrößerung">8×</button>
+    <button id="licht" type="button" aria-label="Tag oder Nacht">Tag</button>
+    <button id="gen" type="button" aria-label="Anzeigeart">Gen 1</button>
+  </div>
+</div>
+
+<div id="unten" hidden>
+  <div id="knopf-hilfe">Tippen: markieren · Doppeltippen: Marke löschen</div>
+  <button id="knopf" type="button">Marke</button>
+</div>
+
+<div id="start">
+  <div>
+    <h1>Fernglas-Marker Live</h1>
+    <p>Das Handy ist das Fernglas. Ziel anpeilen, Marke setzen, wegdrehen – der Leuchtring führt dich mit echten Bewegungssensoren zurück.</p>
+    <button id="los" type="button">Kamera und Sensoren starten</button>
+    <p id="meldung" role="status"></p>
+  </div>
+</div>
+
+<script type="module">
+const MASSE = {"fuehrung":{"segmente":8,"segment_1_richtung":"oben","zaehlrichtung":"im Uhrzeigersinn aus Sicht des Auges","segment_teilung_deg":45,"zieltoleranz":{"faktor_sehfeld":0.15,"min_deg":0.2,"max_deg":0.5},"hysterese_ziel_deg":0.1,"hysterese_segment_deg":5,"punkte_ab_deg":[4,2.5,1.5,0.8],"punkte_hysterese_faktor":1.15,"nahbereich_deg":10,"fernbereich_deg":90,"puls_hz":{"fern":0,"nah":0},"helligkeit_relativ":{"fern":0.3,"nah":1},"ziel_gruen_dauer_s":1.5,"vibration_ziel_s":0.15,"aktualisierung_hz":100,"latenz_max_ms":50,"auto_aus_s":600,"bewegung_schwelle_deg":1,"kalibrierung_max_s":60,"langdruck_s":1.5,"doppeldruck_fenster_s":0.4,"max_markierungen":3,"magnetometer_gating":{"feldbetrag_abweichung_max_prozent":10,"inklination_abweichung_max_deg":5}},"anzeige":{"farben":{"fuehrung_tag":"#FFB000","fuehrung_nacht":"#FF2000","ziel":"#30FF50"},"leuchtdichte_cd_m2":{"nacht_min":0.05,"tag_max":500},"umgebung_lux":{"nacht_bis":1,"daemmerung_bis":200,"tag_ab":200,"voll_ab":10000},"nachtmodus_nur_rot":true,"pwm_bit_min":12,"gen2_wellenleiter":{"marker_formel":"position_im_scheinbaren_sehfeld_deg = vergroesserung * abweichung_deg","marker_durchmesser_scheinbar_deg":3,"eckpfeile_ab_scheinbar_deg":28}},"optik":{"scheinbares_sehfeld_standard_deg":60,"vergroesserungen":[8,10,12,15,20,30,45,60,100],"reales_sehfeld_formel":"scheinbares_sehfeld / vergroesserung"},"energie":{"strom_tag_ma":5.5,"strom_nacht_ma":2.4,"strom_proto_ma":22,"akku_nutzbar_faktor":0.85,"schlaf_ua":10,"akku_schwach_prozent":15,"akku_leer_prozent":3,"akku_mah_gen1b":50,"hinweis_gen1b":"LEDs ohne Faserverluste: geschätzt ~4 mA Tag statt 5,5 mA → 50 mAh × 0,85 / 4 mA ≈ 10 h Tag, ≈ 18 h Nacht. Am Muster messen."},"lichtring":{"segment_bogen_deg":30}};
+// Fernglas-Marker – Referenz der Führungslogik (Phase 2).
+// Reines ES-Modul ohne Abhängigkeiten. Alle Parameter kommen aus docs/masse.json
+// (an erstelleKonfig/Marker übergeben). Beschreibung: docs/02-funktionsanalyse.md.
+//
+// Koordinaten Modul: +X Blickrichtung, +Y links, +Z oben. Quaternion [w,x,y,z]
+// dreht Modulkoordinaten in Weltkoordinaten (Welt +Z = oben). Zeiten in s, Winkel in deg.
+
+const DEG = 180 / Math.PI;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const mod360 = (a) => ((a % 360) + 360) % 360;
+
+// ---------- Quaternionen ----------
+
+function qNorm([w, x, y, z]) {
+  const n = Math.hypot(w, x, y, z);
+  if (!(n > 1e-9)) throw new RangeError('ungültiges Quaternion');
+  return [w / n, x / n, y / n, z / n];
+}
+
+function qMul([a, b, c, d], [e, f, g, h]) {
+  return [
+    a * e - b * f - c * g - d * h,
+    a * f + b * e + c * h - d * g,
+    a * g - b * h + c * e + d * f,
+    a * h + b * g - c * f + d * e,
+  ];
+}
+
+const qKonj = ([w, x, y, z]) => [w, -x, -y, -z];
+
+function qAchse([x, y, z], deg) {
+  const h = deg / DEG / 2;
+  const s = Math.sin(h) / Math.hypot(x, y, z);
+  return [Math.cos(h), x * s, y * s, z * s];
+}
+
+function qDreh(q, v) {
+  const [, x, y, z] = qMul(qMul(q, [0, ...v]), qKonj(q));
+  return [x, y, z];
+}
+
+/** Gieren (+ = links), Nicken (+ = hoch), Rollen (+ = rechte Seite runter). */
+function qAusEuler(gier, nick, roll = 0) {
+  return qMul(qMul(qAchse([0, 0, 1], gier), qAchse([0, 1, 0], -nick)), qAchse([1, 0, 0], roll));
+}
+
+// ---------- Parameter ----------
+
+function erstelleKonfig(masse) {
+  const { fuehrung, anzeige, optik, energie } = masse;
+  return { f: fuehrung, a: anzeige, o: optik, e: energie };
+}
+
+function zieltoleranzDeg(k, vergroesserung) {
+  const { faktor_sehfeld, min_deg, max_deg } = k.f.zieltoleranz;
+  const sehfeld = k.o.scheinbares_sehfeld_standard_deg / vergroesserung;
+  return clamp(faktor_sehfeld * sehfeld, min_deg, max_deg);
+}
+
+// ---------- Geometrie ----------
+
+/**
+ * Abweichung der gespeicherten Zielachse von der aktuellen Blickachse, im Gerätesystem.
+ * Nur die Achsen werden verglichen; der Rollwinkel beim Markieren ist ohne Einfluss.
+ * gier/nick: + = Ziel rechts / oben. richtung: Uhrzeigerwinkel (0 = oben, 90 = rechts).
+ */
+function abweichung(qMarke, qJetzt) {
+  const ziel = qDreh(qNorm(qMarke), [1, 0, 0]);
+  const [x, y, z] = qDreh(qKonj(qNorm(qJetzt)), ziel);
+  const quer = Math.hypot(y, z);
+  let richtung = 0;
+  if (quer > 1e-9) richtung = mod360(Math.atan2(-y, z) * DEG);
+  else if (x < 0) richtung = 90; // genau hinten: per Festlegung nach rechts drehen
+  return {
+    winkel: Math.atan2(quer, x) * DEG,
+    gier: Math.atan2(-y, x) * DEG,
+    nick: Math.atan2(z, Math.hypot(x, y)) * DEG,
+    richtung,
+  };
+}
+
+/** Segment 1…n (1 = oben, im Uhrzeigersinn) mit Hysterese an den Grenzen. */
+function segment(k, richtung, vorher = null) {
+  const { segmente, segment_teilung_deg: t, hysterese_segment_deg: h } = k.f;
+  if (vorher !== null) {
+    const d = Math.abs(mod360(richtung - (vorher - 1) * t + 180) - 180);
+    if (d <= t / 2 + h) return vorher;
+  }
+  return (Math.round(mod360(richtung) / t) % segmente) + 1;
+}
+
+/** Anzahl leuchtender Segmente: 1 fern, je unterschrittener Schwelle eines mehr. */
+function punktzahl(k, winkel, vorher = null) {
+  const { punkte_ab_deg: ab, punkte_hysterese_faktor: h } = k.f;
+  let n = 1 + ab.filter((s) => winkel < s).length;
+  // erst wieder weniger, wenn die Schwelle deutlich überschritten ist
+  if (vorher !== null && n < vorher) n = Math.min(vorher, 1 + ab.filter((s) => winkel < s * h).length);
+  return n;
+}
+
+/** n benachbarte Segmente um `mitte`; bei gerader Zahl liegt das zusätzliche auf der Seite `seite` (±1). */
+function punktbogen(k, mitte, n, seite) {
+  const m = k.f.segmente;
+  const links = Math.floor((n - 1) / 2) + (n % 2 === 0 && seite < 0 ? 1 : 0);
+  return Array.from({ length: n }, (_, i) => ((mitte - 1 - links + i + m) % m) + 1);
+}
+
+/** 0 = fern (>= fernbereich), 1 = nah (<= nahbereich), dazwischen linear. */
+function naehe(k, winkel) {
+  const { nahbereich_deg: n, fernbereich_deg: f } = k.f;
+  return clamp((f - winkel) / (f - n), 0, 1);
+}
+
+const misch = ({ fern, nah }, t) => fern + (nah - fern) * t;
+
+// ---------- Helligkeit und Farbe ----------
+
+/** Volle Segment-Leuchtdichte in cd/m²: log-log zwischen (nacht_bis, nacht_min) und (voll_ab, tag_max). */
+function leuchtdichte(k, lux) {
+  const { nacht_min, tag_max } = k.a.leuchtdichte_cd_m2;
+  const { nacht_bis, voll_ab } = k.a.umgebung_lux;
+  const t = clamp(Math.log(Math.max(lux, nacht_bis) / nacht_bis) / Math.log(voll_ab / nacht_bis), 0, 1);
+  return nacht_min * (tag_max / nacht_min) ** t;
+}
+
+function farbe(k, lux, imZiel) {
+  const { farben, umgebung_lux: u, nachtmodus_nur_rot } = k.a;
+  if (nachtmodus_nur_rot && lux <= u.nacht_bis) return farben.fuehrung_nacht;
+  if (imZiel) return farben.ziel;
+  return lux >= u.tag_ab ? farben.fuehrung_tag : farben.fuehrung_nacht;
+}
+
+// ---------- Gen 2 ----------
+
+/** Markerposition im scheinbaren Sehfeld (x rechts, y oben) = Vergrößerung × Abweichung. */
+function gen2Marker(k, abw, vergroesserung) {
+  const g = k.a.gen2_wellenleiter;
+  const r = vergroesserung * abw.winkel;
+  const x = r * Math.sin(abw.richtung / DEG);
+  const y = r * Math.cos(abw.richtung / DEG);
+  if (r >= g.eckpfeile_ab_scheinbar_deg) {
+    const ecke = (y >= 0 ? 'oben' : 'unten') + (x >= 0 ? 'Rechts' : 'Links');
+    return { art: 'eckpfeil', ecke, richtung: abw.richtung };
+  }
+  return { art: 'marker', x, y, durchmesser: g.marker_durchmesser_scheinbar_deg };
+}
+
+// ---------- Magnetometer-Gating ----------
+
+/** true = Magnetometerwert darf den Gierwinkel stützen. */
+function magnetometerNutzbar(k, { betrag, betragRef, inklination, inklinationRef, vibriert = false }) {
+  const g = k.f.magnetometer_gating;
+  if (vibriert) return false;
+  return (Math.abs(betrag - betragRef) / betragRef) * 100 <= g.feldbetrag_abweichung_max_prozent
+    && Math.abs(inklination - inklinationRef) <= g.inklination_abweichung_max_deg;
+}
+
+// ---------- Einknopf-Bedienung ----------
+
+/**
+ * Erkennt 'kurz', 'lang', 'doppelt'. `daten` ist das, was beim ersten Drücken anlag
+ * (die Lage), damit 'kurz' trotz Wartefenster die Richtung vom Druckzeitpunkt speichert.
+ * Entprellen ist Sache der Hardware/Firmware.
+ */
+class Einknopf {
+  constructor(k) {
+    this.k = k;
+    this.erst = null; // wartender erster Druck
+    this.unten = null;
+  }
+
+  druecken(t, daten) {
+    const ereignis = this.tick(t);
+    this.unten = { t, daten, verbraucht: false };
+    return ereignis;
+  }
+
+  loslassen(t) {
+    const u = this.unten;
+    this.unten = null;
+    if (!u || u.verbraucht) return null;
+    if (t - u.t >= this.k.f.langdruck_s) {
+      this.erst = null;
+      return { typ: 'lang', daten: u.daten };
+    }
+    if (this.erst) {
+      const { daten } = this.erst;
+      this.erst = null;
+      return { typ: 'doppelt', daten };
+    }
+    this.erst = { t: u.t, ende: t, daten: u.daten };
+    return null;
+  }
+
+  /** Regelmäßig aufrufen. */
+  tick(t) {
+    const u = this.unten;
+    if (u && !u.verbraucht && t - u.t >= this.k.f.langdruck_s) {
+      u.verbraucht = true;
+      this.erst = null;
+      return { typ: 'lang', daten: u.daten };
+    }
+    if (this.erst && !u && t - this.erst.ende > this.k.f.doppeldruck_fenster_s) {
+      const { daten } = this.erst;
+      this.erst = null;
+      return { typ: 'kurz', daten };
+    }
+    return null;
+  }
+}
+
+// ---------- Zustandsautomat ----------
+
+const Z = Object.freeze({
+  AUS: 'aus',
+  BEREIT: 'bereit',
+  FUEHRUNG: 'fuehrung',
+  IM_ZIEL: 'im_ziel',
+  KALIBRIERUNG: 'kalibrierung',
+});
+
+class Marker {
+  constructor(masse) {
+    this.k = erstelleKonfig(masse);
+    this.zustand = Z.AUS;
+    this.marken = []; // letzte = aktiv
+    this.akkuSchwach = false; // überlagert jeden Zustand außer AUS
+    this.akkuLeer = false;
+    this.#neu();
+    this.kalibStart = 0;
+    this.ruhe = null; // { t, achse }
+    this.vibrationBis = -Infinity;
+  }
+
+  #neu() {
+    this.seg = null;
+    this.punkte = null;
+    this.seite = 1;
+    this.zielSeit = null;
+  }
+
+  #gehe(zustand) {
+    this.zustand = zustand;
+    this.#neu();
+  }
+
+  #aus() {
+    this.marken = [];
+    this.#gehe(Z.AUS);
+  }
+
+  vibriert(t) {
+    return t < this.vibrationBis;
+  }
+
+  akku(prozent) {
+    this.akkuSchwach = prozent <= this.k.e.akku_schwach_prozent;
+    this.akkuLeer = prozent <= this.k.e.akku_leer_prozent;
+    if (this.akkuLeer) this.#aus();
+  }
+
+  taste(typ, q, t) {
+    this.ruhe = null;
+    if (this.zustand === Z.AUS) {
+      if (typ === 'lang' && !this.akkuLeer) this.#gehe(Z.BEREIT);
+      return this.zustand;
+    }
+    if (typ === 'lang') {
+      this.#aus();
+    } else if (this.zustand === Z.KALIBRIERUNG) {
+      this.#gehe(this.marken.length ? Z.FUEHRUNG : Z.BEREIT);
+    } else if (typ === 'kurz') {
+      this.marken.push(qNorm(q));
+      if (this.marken.length > this.k.f.max_markierungen) this.marken.shift();
+      this.#gehe(Z.FUEHRUNG);
+    } else if (typ === 'doppelt') {
+      if (this.marken.length) {
+        this.marken.pop();
+        this.#gehe(this.marken.length ? Z.FUEHRUNG : Z.BEREIT);
+      } else {
+        this.kalibStart = t;
+        this.#gehe(Z.KALIBRIERUNG);
+      }
+    }
+    return this.zustand;
+  }
+
+  /** Ein Zyklus (aktualisierung_hz). Liefert, was Ring, Motor und Gen-2-Anzeige tun sollen. */
+  update(t, q, { lux = 1000, vergroesserung = 8 } = {}) {
+    const { f } = this.k;
+    const aus = { zustand: this.zustand, akkuSchwach: this.akkuSchwach, ring: null, vibrieren: false };
+    if (this.zustand === Z.AUS) return aus;
+
+    if (this.zustand === Z.KALIBRIERUNG && t - this.kalibStart >= f.kalibrierung_max_s) this.#gehe(Z.BEREIT);
+
+    // Auto-Aus nur ohne Markierung und ohne Bewegung
+    const achse = qDreh(qNorm(q), [1, 0, 0]);
+    const bewegt = !this.ruhe || Math.acos(clamp(
+      achse[0] * this.ruhe.achse[0] + achse[1] * this.ruhe.achse[1] + achse[2] * this.ruhe.achse[2], -1, 1,
+    )) * DEG > f.bewegung_schwelle_deg;
+    if (bewegt || this.marken.length || this.zustand === Z.KALIBRIERUNG) this.ruhe = { t, achse };
+    else if (t - this.ruhe.t >= f.auto_aus_s) {
+      this.#aus();
+      return { ...aus, zustand: Z.AUS };
+    }
+
+    if (this.zustand !== Z.FUEHRUNG && this.zustand !== Z.IM_ZIEL) return { ...aus, zustand: this.zustand };
+
+    const abw = abweichung(this.marken.at(-1), q);
+    const tol = zieltoleranzDeg(this.k, vergroesserung);
+    let vibrieren = false;
+    if (this.zustand === Z.FUEHRUNG && abw.winkel <= tol) {
+      this.#gehe(Z.IM_ZIEL);
+      this.zielSeit = t;
+      this.vibrationBis = t + f.vibration_ziel_s;
+      vibrieren = true;
+    } else if (this.zustand === Z.IM_ZIEL && abw.winkel > tol + f.hysterese_ziel_deg) {
+      this.#gehe(Z.FUEHRUNG);
+    }
+
+    const imZiel = this.zustand === Z.IM_ZIEL;
+    const voll = leuchtdichte(this.k, lux);
+    let ring = null;
+    if (imZiel) {
+      // kurz ganzer Kranz, danach dunkel, damit die Beobachtung nicht gestört wird
+      if (t - this.zielSeit < f.ziel_gruen_dauer_s) {
+        ring = {
+          segmente: Array.from({ length: f.segmente }, (_, i) => i + 1),
+          farbe: farbe(this.k, lux, true),
+          leuchtdichte: voll,
+          pulsHz: 0,
+        };
+      }
+    } else {
+      this.seg = segment(this.k, abw.richtung, this.seg);
+      const n = naehe(this.k, abw.winkel);
+      this.punkte = punktzahl(this.k, abw.winkel, this.punkte);
+      const versatz = mod360(abw.richtung - (this.seg - 1) * f.segment_teilung_deg + 180) - 180;
+      if (Math.abs(versatz) > f.hysterese_segment_deg) this.seite = Math.sign(versatz);
+      ring = {
+        segmente: punktbogen(this.k, this.seg, this.punkte, this.seite),
+        mitte: this.seg,
+        farbe: farbe(this.k, lux, false),
+        leuchtdichte: voll * misch(f.helligkeit_relativ, n),
+        pulsHz: misch(f.puls_hz, n),
+      };
+    }
+    return {
+      zustand: this.zustand,
+      akkuSchwach: this.akkuSchwach,
+      ring,
+      vibrieren,
+      abweichung: abw,
+      toleranz: tol,
+      gen2: gen2Marker(this.k, abw, vergroesserung),
+    };
+  }
+}
+
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('bild'), ctx = canvas.getContext('2d'), video = $('video');
+const k = erstelleKonfig(MASSE);
+const num = (v, n = 1) => v.toFixed(n).replace('.', ',');
+const geraet = new Marker(MASSE);
+const taster = new Einknopf(k);
+const t0 = performance.now();
+const jetzt = () => (performance.now() - t0) / 1000;
+
+const zooms = [4, ...MASSE.optik.vergroesserungen.filter((v) => v <= 12)];
+const s = { v: 8, lux: 20000, modus: 'ring' };
+let lage = null;          // aktuelle Lage aus dem Sensor (Quaternion)
+let ergebnis = null, wackelBis = 0;
+let hfov = 66;            // horizontaler Bildwinkel der Rückkamera (Hauptkamera ~ 26 mm KB)
+let optZoom = 1;          // tatsächlicher Kamera-Zoom, falls die Kamera ihn kann
+let G = 800, W = 800, H = 800, C = [400, 400], R = 300, F = 1;
+
+// ---------- Sensor → Lage (Achsen: vorn = Blickrichtung der Rückkamera) ----------
+function lageAusSensor(alpha, beta, gamma, schirm) {
+  const geraetQ = qMul(qMul(qAchse([0, 0, 1], alpha), qAchse([1, 0, 0], beta)), qAchse([0, 1, 0], gamma));
+  const basis = qMul(qAchse([0, 1, 0], 90), qAchse([1, 0, 0], -90));
+  return qMul(geraetQ, qMul(qAchse([0, 0, 1], -schirm), basis));
+}
+function sensorWert(e) {
+  if (e.alpha == null) return;
+  lage = lageAusSensor(e.alpha, e.beta, e.gamma, screen.orientation?.angle ?? window.orientation ?? 0);
+}
+
+// ---------- Zeichnen ----------
+function kamerabild() {
+  const b = video.videoWidth, h = video.videoHeight;
+  if (!b) return;
+  // Brennweite in Videopixeln (nach optischem Zoom); Sichtkreis = reales Sehfeld des Fernglases
+  const fv = Math.max(b, h) / 2 / Math.tan(hfov / 2 * Math.PI / 180) * optZoom;
+  const m = F / fv;
+  ctx.drawImage(video, C[0] - b * m / 2, C[1] - h * m / 2, b * m, h * m);
+}
+
+function zeichne() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  W = Math.round(innerWidth * dpr); H = Math.round(innerHeight * dpr);
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  G = Math.min(W, H); C = [W / 2, H / 2 - G * 0.04]; R = G * 0.37;
+  const sehfeld = k.o.scheinbares_sehfeld_standard_deg / s.v;
+  F = R / Math.tan(sehfeld / 2 * Math.PI / 180);
+
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  if (jetzt() < wackelBis) ctx.translate(Math.sin(jetzt() * 500) * G * 0.004, 0);
+  ctx.save();
+  ctx.beginPath(); ctx.arc(C[0], C[1], R, 0, 7); ctx.clip();
+  kamerabild();
+  if (s.lux <= 1) { ctx.fillStyle = 'rgba(0,0,8,.72)'; ctx.fillRect(0, 0, W, H); }
+  else if (s.lux <= 200) { ctx.fillStyle = 'rgba(10,8,30,.45)'; ctx.fillRect(0, 0, W, H); }
+  if (s.modus === 'wl') wellenleiter();
+  const rand = ctx.createRadialGradient(C[0], C[1], R * 0.78, C[0], C[1], R);
+  rand.addColorStop(0, 'rgba(0,0,0,0)'); rand.addColorStop(1, 'rgba(0,0,0,.65)');
+  ctx.fillStyle = rand; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+  // Augenmuschel
+  ctx.strokeStyle = '#111311'; ctx.lineWidth = G * 0.07;
+  ctx.beginPath(); ctx.arc(C[0], C[1], R + G * 0.035, 0, 7); ctx.stroke();
+  if (s.modus === 'ring') ring();
+  ctx.restore();
+}
+
+function ring() {
+  const r = R + G * 0.04;
+  const bogen = MASSE.lichtring.segment_bogen_deg * Math.PI / 180;
+  const winkel = (n) => (n - 1) * k.f.segment_teilung_deg * Math.PI / 180 - Math.PI / 2;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#262a27'; ctx.lineWidth = G * 0.012;
+  for (let n = 1; n <= k.f.segmente; n++) {
+    ctx.beginPath(); ctx.arc(C[0], C[1], r, winkel(n) - bogen / 2, winkel(n) + bogen / 2); ctx.stroke();
+  }
+  const an = ergebnis?.ring;
+  if (!an) return;
+  const voll = leuchtdichte(k, s.lux);
+  const staerke = (0.25 + 0.75 * an.leuchtdichte / voll) * (s.lux > 200 ? 1 : s.lux > 1 ? 0.8 : 0.6);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.strokeStyle = an.farbe; ctx.shadowColor = an.farbe;
+  for (const n of an.segmente) {
+    for (const [dicke, alpha, weich] of [[0.07, 0.35, 0.08], [0.04, 0.6, 0.05], [0.018, 1, 0.025]]) {
+      ctx.globalAlpha = Math.min(1, alpha * staerke);
+      ctx.lineWidth = G * dicke; ctx.shadowBlur = G * weich;
+      ctx.beginPath(); ctx.arc(C[0], C[1], r, winkel(n) - bogen / 2, winkel(n) + bogen / 2); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function wellenleiter() {
+  const m = ergebnis?.gen2;
+  if (!m) return;
+  const imZiel = ergebnis.zustand === Z.IM_ZIEL;
+  const jeGrad = R / (k.o.scheinbares_sehfeld_standard_deg / 2);
+  ctx.strokeStyle = ctx.fillStyle = farbe(k, s.lux, imZiel);
+  ctx.lineWidth = Math.max(2, G * 0.005);
+  if (m.art === 'marker') {
+    const x = C[0] + m.x * jeGrad, y = C[1] - m.y * jeGrad, r = m.durchmesser / 2 * jeGrad;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
+    if (imZiel) { ctx.beginPath(); ctx.arc(x, y, r * 0.3, 0, 7); ctx.fill(); }
+    return;
+  }
+  const sx = m.ecke.endsWith('Rechts') ? 1 : -1, sy = m.ecke.startsWith('oben') ? -1 : 1;
+  const ecke = R * 0.58;
+  ctx.save();
+  ctx.translate(C[0] + sx * ecke, C[1] + sy * ecke);
+  ctx.rotate(Math.atan2(sy, sx));
+  ctx.beginPath(); ctx.moveTo(G * 0.04, 0); ctx.lineTo(-G * 0.015, G * 0.028); ctx.lineTo(0, 0); ctx.lineTo(-G * 0.015, -G * 0.028); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+// ---------- Status ----------
+const namen = { aus: 'Aus', bereit: 'Bereit – Ziel anpeilen und Marke setzen', fuehrung: 'Führung', im_ziel: 'Im Ziel', kalibrierung: 'Kalibrierung' };
+function status() {
+  const e = ergebnis, a = e?.abweichung;
+  let t = lage ? namen[e.zustand] : 'Warte auf Bewegungssensor …';
+  if (a && e.zustand !== Z.BEREIT) t += ` · ${num(a.winkel, a.winkel < 10 ? 2 : 1)}°`;
+  if (geraet.marken.length > 1) t += ` · Marke ${geraet.marken.length}/${k.f.max_markierungen}`;
+  if ($('status').textContent !== t) $('status').textContent = t;
+}
+
+// ---------- Schleife ----------
+function schritt() {
+  const t = jetzt();
+  if (lage) {
+    const e = taster.tick(t);
+    if (e) geraet.taste(e.typ, e.daten ?? lage, t);
+    ergebnis = geraet.update(t, lage, { lux: s.lux, vergroesserung: s.v });
+    if (ergebnis.vibrieren) { wackelBis = t + k.f.vibration_ziel_s; navigator.vibrate?.(k.f.vibration_ziel_s * 1000); }
+  }
+  zeichne();
+  status();
+  requestAnimationFrame(schritt);
+}
+
+// ---------- Bedienung ----------
+const druecken = () => { if (!lage) return; const e = taster.druecken(jetzt(), lage); if (e) geraet.taste(e.typ, e.daten ?? lage, jetzt()); };
+const loslassen = () => { const e = taster.loslassen(jetzt()); if (e) geraet.taste(e.typ, e.daten ?? lage, jetzt()); };
+$('knopf').addEventListener('pointerdown', (e) => { e.preventDefault(); $('knopf').setPointerCapture(e.pointerId); druecken(); });
+$('knopf').addEventListener('pointerup', loslassen);
+$('knopf').addEventListener('pointercancel', loslassen);
+$('knopf').addEventListener('contextmenu', (e) => e.preventDefault());
+// Lautstärketasten gehen im Browser nicht; Leertaste für Tests am Rechner
+addEventListener('keydown', (e) => { if (e.code === 'Space' && !e.repeat) { e.preventDefault(); druecken(); } });
+addEventListener('keyup', (e) => { if (e.code === 'Space') { e.preventDefault(); loslassen(); } });
+
+$('zoom').addEventListener('click', () => {
+  s.v = zooms[(zooms.indexOf(s.v) + 1) % zooms.length];
+  $('zoom').textContent = s.v + '×';
+  kameraZoom();
+});
+const lichter = [[20000, 'Tag'], [20, 'Dämmerung'], [0.5, 'Nacht']];
+$('licht').addEventListener('click', () => {
+  const i = (lichter.findIndex(([l]) => l === s.lux) + 1) % lichter.length;
+  [s.lux] = lichter[i]; $('licht').textContent = lichter[i][1];
+});
+$('gen').addEventListener('click', () => {
+  s.modus = s.modus === 'ring' ? 'wl' : 'ring';
+  $('gen').textContent = s.modus === 'ring' ? 'Gen 1' : 'Gen 2';
+});
+
+// Optischen Kamera-Zoom nutzen, wenn vorhanden (schärfer als Ausschnitt)
+async function kameraZoom() {
+  const spur = video.srcObject?.getVideoTracks?.()[0];
+  const fz = spur?.getCapabilities?.().zoom;
+  if (!fz) { optZoom = 1; return; }
+  const sehfeld = k.o.scheinbares_sehfeld_standard_deg / s.v;
+  // Kamera so weit zoomen, dass ihr Bild noch etwas größer als das Sehfeld ist
+  const ziel = Math.max(fz.min, Math.min(fz.max, hfov / (sehfeld * 1.4)));
+  try { await spur.applyConstraints({ advanced: [{ zoom: ziel }] }); optZoom = spur.getSettings().zoom ?? ziel; }
+  catch { optZoom = 1; }
+}
+
+// ---------- Start ----------
+async function starte() {
+  const melde = (t) => { $('meldung').textContent = t; };
+  const DO = window.DeviceOrientationEvent;
+  if (!window.isSecureContext || !navigator.mediaDevices || !DO) return melde('Braucht HTTPS und ein Handy mit Kamera und Bewegungssensoren.');
+  try {
+    // iOS verlangt die Sensorfreigabe direkt aus dem Tippen heraus
+    if (DO.requestPermission && await DO.requestPermission() !== 'granted') return melde('Sensorzugriff abgelehnt. Seite neu laden und erlauben.');
+    video.srcObject = await navigator.mediaDevices.getUserMedia({ audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    await video.play();
+  } catch (f) { return melde('Kamera oder Sensoren nicht verfügbar: ' + f.message); }
+  document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('portrait')).catch(() => {});
+  addEventListener('deviceorientation', sensorWert);
+  await kameraZoom();
+  $('start').hidden = true; $('oben').hidden = false; $('unten').hidden = false;
+  setTimeout(() => { if (!lage) $('status').textContent = 'Keine Sensordaten – Gerät hat keinen Lagesensor?'; }, 2000);
+}
+
+$('los').addEventListener('click', starte);
+geraet.taste('lang', null, 0); // eingeschaltet starten
+requestAnimationFrame(schritt);
+</script>
+</body>
+</html>
