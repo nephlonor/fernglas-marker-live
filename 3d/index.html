@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fernglas-Marker · 3D-Modell</title>
+<style>
+:root { --ink: #e8ece9; --muted: #9aa59f; --accent: #ffb000; --panel: #141816; --line: #2a312d; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #0b0d0c; color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: var(--accent); }
+header { display: flex; align-items: center; gap: 12px; padding: max(10px, env(safe-area-inset-top)) 14px 10px; }
+header h1 { font-size: 17px; margin: 0; flex: 1; }
+header a { text-decoration: none; font-weight: 600; font-size: 15px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); }
+#buehne { position: relative; height: min(68vh, 620px); min-height: 360px; background: radial-gradient(circle at 50% 40%, #1d2320, #0b0d0c 75%); overflow: hidden; }
+#buehne canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#pins { position: absolute; inset: 0; pointer-events: none; }
+.pin { position: absolute; transform: translate(-50%, -50%); width: 24px; height: 24px; border-radius: 50%;
+  background: rgba(255,176,0,.92); color: #171000; font: 700 12px/24px system-ui, sans-serif; text-align: center;
+  box-shadow: 0 1px 6px rgba(0,0,0,.7); pointer-events: auto; cursor: pointer; transition: opacity .2s; }
+.pin.aktiv { background: #fff; outline: 3px solid var(--accent); }
+#steuer { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+button { font: 600 15px system-ui, sans-serif; color: var(--ink); background: rgba(20,24,22,.88); border: 1px solid #3a433e;
+  border-radius: 8px; padding: 9px 14px; min-height: 44px; cursor: pointer; }
+button[aria-pressed="true"] { background: var(--accent); color: #171000; border-color: var(--accent); }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#hinweis { position: absolute; top: 10px; left: 10px; right: 10px; text-align: center; font-size: 13px; color: var(--muted); pointer-events: none; }
+#laden { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
+main { max-width: 880px; margin: 0 auto; padding: 18px 14px 40px; }
+h2 { font-size: 19px; margin: 26px 0 10px; }
+.lead { color: var(--muted); margin: 0 0 6px; }
+#legende { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+#legende li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; padding: 9px 10px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+#legende li.aktiv { border-color: var(--accent); }
+#legende .nr { width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #171000; font: 700 12px/24px system-ui; text-align: center; }
+#legende b { display: block; font-size: 15px; }
+#legende span.txt { color: var(--muted); font-size: 14px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 13px; }
+td.z, th.z { text-align: right; white-space: nowrap; }
+tr.gruppe td { color: var(--accent); font-weight: 600; padding-top: 14px; border-bottom-color: #3a433e; }
+tfoot td { font-weight: 700; font-size: 16px; border-bottom: 0; border-top: 2px solid var(--accent); }
+.klein { color: var(--muted); font-size: 13px; }
+.tabelle { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 6px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header>
+  <h1>Fernglas-Marker · Gen 1b</h1>
+  <a href="../">← Live-Demo</a>
+</header>
+
+<div id="buehne">
+  <div id="laden">3D-Modell wird geladen …</div>
+  <div id="pins" aria-hidden="true"></div>
+  <div id="hinweis">Ziehen: drehen · Zwei Finger: zoomen</div>
+  <div id="steuer">
+    <button id="montage" type="button">▶ Montage</button>
+    <button id="explode" type="button" aria-pressed="false">Explode</button>
+    <button id="glas" type="button" aria-pressed="true">Fernglas</button>
+  </div>
+</div>
+
+<main>
+  <p class="lead">Der Ring wird mit einer weichen TPU-Hülse über die Augenmuschel geschoben. Elektronik, Akku und Ladebuchse sitzen komplett im Ring, die dickere Stelle (Pod) zeigt zur Schläfe. Für andere Marken und Augenmuschel-Durchmesser gibt es Ringe in 4-mm-Stufen und Hülsen in 2-mm-Stufen.</p>
+
+  <h2>Teile</h2>
+  <ol id="legende"></ol>
+
+  <h2>Stückliste (BOM) mit Preisen</h2>
+  <p class="klein">Schätzung der Herstellkosten pro Gerät bei 10 000 Stück/Jahr, in €. Ohne Werkzeugkosten (Spritzgussformen ≈ 60–90 T€ einmalig).</p>
+  <div class="tabelle">
+    <table>
+      <thead><tr><th>Teil</th><th class="z">Menge</th><th class="z">Stück</th><th class="z">Summe</th></tr></thead>
+      <tbody id="bom"></tbody>
+      <tfoot><tr><td colspan="3">Herstellkosten gesamt</td><td class="z" id="total"></td></tr></tfoot>
+    </table>
+  </div>
+  <p class="klein">Zielverkaufspreis 129–169 €. Zusätzliche Adapterhülse für eine andere Marke/Größe ≈ 9 €, zusätzlicher Ring ≈ 19 €.</p>
+</main>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// ---------- Teile: Gruppe, Erklärung, Explosionsweg (mm: [radial, axial]) ----------
+const TEILE = [
+  { n: 'Gehäuse-Oberteil', k: ['oberteil'], weg: [0, 34], t: 'Polycarbonat, schwarz. Liegt am Auge an, hält die 8 Lichtleiter und hat Öffnungen für USB-C, Taste und Lichtsensor.' },
+  { n: 'Lichtleiter ×8', k: /^leiter_/, weg: [0, 22], t: 'Kleine PMMA-Säulen. Sie bringen das LED-Licht an die Innenkante des Rings – sichtbar im Augenwinkel, ohne das Bild zu stören.' },
+  { n: 'Bicolor-LEDs ×8', k: /^led_/, weg: [0, 8], t: 'Rot/Grün in 0603, je eine pro Richtung (oben, oben-rechts …). Die Farbe und Helligkeit zeigt Richtung und Abstand zum Ziel.' },
+  { n: 'Ringplatine', k: ['platine'], weg: [0, 0], t: 'Eigene ringförmige 4-Lagen-Platine mit Lappen im Pod. Trägt alle Bauteile – keine Kabel, keine Fasern.' },
+  { n: 'Mikrocontroller nRF52833', k: ['mcu'], weg: [0, 15], t: 'Bluetooth-Chip. Rechnet die Lage aus den Sensoren, speichert die Marke und steuert die 16 LED-Kanäle direkt per PWM.' },
+  { n: 'Bewegungssensor LSM6DSV16X', k: ['imu'], weg: [-4, 15], t: 'Beschleunigung und Drehrate. Erkennt jede Schwenkbewegung des Fernglases.' },
+  { n: 'Magnetometer MMC5983MA', k: ['mag'], weg: [6, 15], t: 'Elektronischer Kompass. Hält die Richtung auch über Minuten stabil (gegen Drift).' },
+  { n: 'Laderegler BQ25101 + LDO', k: ['lader'], weg: [-6, 15], t: 'Lädt den Akku sicher über USB-C und versorgt die Elektronik mit 1,8 V.' },
+  { n: 'Lichtsensor VEML6030 + Fenster', k: ['lichtsensor', 'fenster'], weg: [6, 15], t: 'Misst die Umgebungshelligkeit und dimmt die LEDs automatisch für Tag, Dämmerung und Nacht.' },
+  { n: 'Akku CP1254', k: ['akku'], weg: [0, -16], t: 'Li-Ion-Knopfzelle 50 mAh. Reicht für ≈ 10 h am Tag bzw. ≈ 18 h nachts (gedimmt).' },
+  { n: 'USB-C-Buchse', k: ['usb_c'], weg: [16, 0], t: 'Mid-Mount-Buchse zum Laden, liegt im Pod an der Schläfenseite.' },
+  { n: 'Vibrationsmotor', k: ['motor'], weg: [0, -16], t: 'Kurzer Puls als Bestätigung: Marke gesetzt, Ziel erreicht.' },
+  { n: 'Taste + Kappe', k: ['taster', 'knopf'], weg: [7, 4], t: 'Seitliche Taste mit weicher TPU-Kappe. Tippen: Marke setzen, Doppeltippen: löschen – blind bedienbar.' },
+  { n: 'Gehäuse-Unterteil', k: ['unterteil'], weg: [0, -30], t: 'Bodenring mit Wanne im Pod für Akku und Motor. Wird mit dem Oberteil verschweißt (dicht).' },
+  { n: 'Adapterhülse (TPU)', k: ['huelse_43'], weg: [0, -50], t: 'Weiche Hülse zwischen Augenmuschel und Ring. Verschiedene Hülsen passen den Ring an Marken und Größen an – kein Werkzeug, keine Spuren am Fernglas.' },
+];
+const AUS = ['huelse_45'];   // zweite Hülsengröße nicht zeigen
+
+// ---------- BOM ----------
+const BOM = [
+  ['Elektronik'],
+  ['Mikrocontroller nRF52833 (QFN40)', 1, 2.10],
+  ['Bewegungssensor LSM6DSV16X', 1, 2.40],
+  ['Magnetometer MMC5983MA', 1, 1.70],
+  ['Lichtsensor VEML6030', 1, 0.45],
+  ['Laderegler BQ25101 + LDO', 1, 0.75],
+  ['Bicolor-LED 0603 rot/grün', 8, 0.06],
+  ['Passive Bauteile, Quarz, Chipantenne', 1, 0.80],
+  ['Ringplatine 4-lagig', 1, 1.10],
+  ['SMT-Bestückung + Funktionstest', 1, 1.60],
+  ['Energie & Bedienung'],
+  ['Akku CP1254, 50 mAh', 1, 3.80],
+  ['USB-C-Buchse Mid-Mount', 1, 0.35],
+  ['Vibrationsmotor Ø 8 mm', 1, 0.55],
+  ['Taster seitlich', 1, 0.12],
+  ['Mechanik'],
+  ['Gehäuse-Oberteil PC (Spritzguss)', 1, 0.70],
+  ['Gehäuse-Unterteil PC (Spritzguss)', 1, 0.60],
+  ['Lichtleiter PMMA', 8, 0.04],
+  ['Tastenkappe TPU', 1, 0.08],
+  ['Sensorfenster', 1, 0.06],
+  ['Adapterhülsen TPU (2 Größen)', 2, 0.18],
+  ['Fertigung & Lieferung'],
+  ['Montage, Ultraschallschweißen, Kalibrierung, Endprüfung', 1, 2.20],
+  ['Verpackung, USB-C-Kabel, Anleitung', 1, 1.30],
+];
+const eur = (v) => v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+let total = 0;
+document.getElementById('bom').innerHTML = BOM.map(([name, m, p]) => {
+  if (m == null) return `<tr class="gruppe"><td colspan="4">${name}</td></tr>`;
+  total += m * p;
+  return `<tr><td>${name}</td><td class="z">${m}</td><td class="z">${eur(p)}</td><td class="z">${eur(m * p)}</td></tr>`;
+}).join('');
+document.getElementById('total').textContent = eur(total) + ' €';
+
+// ---------- Legende ----------
+const legende = document.getElementById('legende');
+legende.innerHTML = TEILE.map((t, i) => `<li data-i="${i}"><span class="nr">${i + 1}</span><span><b>${t.n}</b><span class="txt">${t.t}</span></span></li>`).join('');
+const pins = document.getElementById('pins');
+pins.innerHTML = TEILE.map((t, i) => `<div class="pin" data-i="${i}" title="${t.n}">${i + 1}</div>`).join('');
+
+// ---------- Szene ----------
+const buehne = document.getElementById('buehne');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+buehne.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x223322, 0.6));
+const sonne = new THREE.DirectionalLight(0xffffff, 1.4); sonne.position.set(0.2, 0.4, 0.3); scene.add(sonne);
+
+const kamera = new THREE.PerspectiveCamera(35, 1, 0.002, 5);
+const ctl = new OrbitControls(kamera, renderer.domElement);
+ctl.enableDamping = true; ctl.minDistance = 0.05; ctl.maxDistance = 0.8;
+
+// Ansichten (m): ganzes Fernglas / Ring-Explosion
+const ANSICHT = {
+  glas: { pos: new THREE.Vector3(0.19, 0.13, 0.25), ziel: new THREE.Vector3(-0.02, -0.055, 0) },
+  explode: { pos: new THREE.Vector3(0.11, 0.075, 0.17), ziel: new THREE.Vector3(0.006, -0.012, 0) },
+};
+kamera.position.copy(ANSICHT.glas.pos); ctl.target.copy(ANSICHT.glas.ziel);
+
+function groesse() {
+  const w = buehne.clientWidth, h = buehne.clientHeight;
+  renderer.setSize(w, h, false); kamera.aspect = w / h;
+  // schmale Bildschirme: etwas weiter weg
+  kamera.fov = w < h ? 48 : 35; kamera.updateProjectionMatrix();
+}
+addEventListener('resize', groesse); groesse();
+
+const lader = new GLTFLoader();
+const laden = (url) => new Promise((ok, err) => lader.load(url, (g) => ok(g.scene), undefined, err));
+
+const ring = new THREE.Group(), glas = new THREE.Group();
+scene.add(ring, glas);
+const gruppen = TEILE.map(() => []);   // Meshes je Teil
+const basis = new Map();               // Ausgangsposition je Knoten
+
+Promise.all([laden('ring-42.glb'), laden('fernglas-8x42.glb')]).then(([r, f]) => {
+  glas.add(f);
+  for (const node of [...r.children]) {
+    if (AUS.includes(node.name)) continue;
+    const i = TEILE.findIndex((t) => (t.k instanceof RegExp ? t.k.test(node.name) : t.k.includes(node.name)));
+    ring.add(node);
+    basis.set(node, node.position.clone());
+    const c = new THREE.Box3().setFromObject(node).getCenter(new THREE.Vector3());
+    node.userData.dir = new THREE.Vector2(c.x, c.z).normalize();
+    if (i >= 0) { node.userData.teil = i; gruppen[i].push(node); }
+  }
+  // Materialien je Mesh klonen (für Hervorhebung)
+  ring.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.emissive = new THREE.Color(0); } });
+  glas.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.transparent = true; } });
+  document.getElementById('laden').remove();
+  if (location.hash === '#explode') setzeExplode(true); else montage();
+}).catch((e) => { document.getElementById('laden').textContent = 'Modell konnte nicht geladen werden: ' + e.message; });
+
+// ---------- Zustand & Animation ----------
+let ex = 0, exZiel = 0;              // Explosion 0..1
+let glasSicht = 1, glasZiel = 1;
+let mont = 1, montStart = -1;        // Montage-Fortschritt 0..1
+let kamFlug = null;
+let aktiv = -1;
+const ease = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const clamp = (v) => Math.max(0, Math.min(1, v));
+
+function fliege(a) {
+  kamFlug = { t0: performance.now(), p0: kamera.position.clone(), z0: ctl.target.clone(), p1: a.pos.clone(), z1: a.ziel.clone() };
+}
+function montage() {
+  setzeExplode(false);
+  montStart = performance.now(); mont = 0;
+  fliege(ANSICHT.glas);
+}
+function setzeExplode(an) {
+  exZiel = an ? 1 : 0;
+  glasZiel = an ? 0 : (document.getElementById('glas').getAttribute('aria-pressed') === 'true' ? 1 : 0);
+  document.getElementById('explode').setAttribute('aria-pressed', String(an));
+  fliege(an ? ANSICHT.explode : ANSICHT.glas);
+}
+document.getElementById('montage').onclick = montage;
+document.getElementById('explode').onclick = () => setzeExplode(exZiel < 0.5);
+document.getElementById('glas').onclick = (e) => {
+  const an = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+  e.currentTarget.setAttribute('aria-pressed', String(an));
+  if (exZiel < 0.5) glasZiel = an ? 1 : 0;
+};
+
+function waehle(i) {
+  aktiv = aktiv === i ? -1 : i;
+  ring.traverse((o) => { if (o.isMesh) o.material.emissive.setHex(0); });
+  if (aktiv >= 0) for (const n of gruppen[aktiv]) n.traverse((o) => { if (o.isMesh) o.material.emissive.setHex(0x664400); });
+  document.querySelectorAll('#legende li, .pin').forEach((el) => el.classList.toggle('aktiv', +el.dataset.i === aktiv));
+  if (aktiv >= 0 && exZiel < 0.5) setzeExplode(true);
+}
+legende.onclick = (e) => { const li = e.target.closest('li'); if (li) { waehle(+li.dataset.i); buehne.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
+pins.onclick = (e) => { const p = e.target.closest('.pin'); if (p) { waehle(+p.dataset.i); document.querySelector(`#legende li[data-i="${p.dataset.i}"]`).scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } };
+
+// Tippen auf ein Teil im 3D
+const ray = new THREE.Raycaster(), maus = new THREE.Vector2();
+let runter = null;
+renderer.domElement.addEventListener('pointerdown', (e) => { runter = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!runter || Math.hypot(e.clientX - runter[0], e.clientY - runter[1]) > 6) return;
+  const b = renderer.domElement.getBoundingClientRect();
+  maus.set(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1);
+  ray.setFromCamera(maus, kamera);
+  const hit = ray.intersectObject(ring, true)[0];
+  if (!hit) return;
+  let o = hit.object; while (o && o.userData.teil == null) o = o.parent;
+  if (o) { waehle(o.userData.teil); document.querySelector(`#legende li[data-i="${o.userData.teil}"]`).scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+});
+
+const box = new THREE.Box3(), v = new THREE.Vector3();
+let tAlt = performance.now();
+function bild(t) {
+  const dt = Math.min(0.05, (t - tAlt) / 1000); tAlt = t;
+  ex += (exZiel - ex) * Math.min(1, dt * 5);
+  glasSicht += (glasZiel - glasSicht) * Math.min(1, dt * 5);
+
+  // Montage: erst Hülse über die Augenmuschel, dann Ring auf die Hülse
+  if (montStart >= 0) { mont = clamp((t - montStart) / 2600); if (mont >= 1) montStart = -1; }
+  const hHub = (1 - ease(clamp(mont / 0.45))) * 0.07;
+  const rHub = (1 - ease(clamp((mont - 0.4) / 0.6))) * 0.09;
+
+  const e = ease(clamp(ex));
+  for (const [node, p0] of basis) {
+    const i = node.userData.teil;
+    const huelse = i === TEILE.length - 1;
+    let [rad, ax] = i != null ? TEILE[i].weg : [0, 0];
+    // radial in Richtung des Teils (XZ-Ebene in glTF; Pod bei +X), axial = glTF-Y
+    const d = node.userData.dir;
+    node.position.set(p0.x + d.x * rad / 1000 * e, p0.y + ax / 1000 * e + (huelse ? hHub : rHub), p0.z + d.y * rad / 1000 * e);
+  }
+
+  glas.visible = glasSicht > 0.02;
+  glas.traverse((o) => { if (o.isMesh) { o.material.opacity = glasSicht; o.material.depthWrite = glasSicht > 0.95; } });
+
+  if (kamFlug) {
+    const k = ease(clamp((t - kamFlug.t0) / 900));
+    kamera.position.lerpVectors(kamFlug.p0, kamFlug.p1, k); ctl.target.lerpVectors(kamFlug.z0, kamFlug.z1, k);
+    if (k >= 1) kamFlug = null;
+  }
+  ctl.update();
+  renderer.render(scene, kamera);
+
+  // Nummern-Pins (nur in der Explosionsansicht)
+  const sicht = ex > 0.6, w = buehne.clientWidth, h = buehne.clientHeight;
+  pins.querySelectorAll('.pin').forEach((el) => {
+    const g = gruppen[+el.dataset.i];
+    if (!sicht || !g.length) { el.style.opacity = 0; el.style.pointerEvents = 'none'; return; }
+    box.makeEmpty(); for (const n of g) box.expandByObject(n);
+    // Pin am Teil, leicht zur Kamera versetzt; bei Gruppen (LEDs, Leiter) am ersten Exemplar
+    const ziel = (g.length > 2 ? new THREE.Box3().setFromObject(g[1]) : box).getCenter(v).project(kamera);
+    el.style.left = ((ziel.x + 1) / 2 * w) + 'px'; el.style.top = ((1 - ziel.y) / 2 * h) + 'px';
+    el.style.opacity = 1; el.style.pointerEvents = 'auto';
+  });
+  requestAnimationFrame(bild);
+}
+requestAnimationFrame(bild);
+</script>
+</body>
+</html>
