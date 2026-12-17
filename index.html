@@ -460,7 +460,8 @@ function kamerabild() {
   if (!b) return;
   // Brennweite in Videopixeln (nach optischem Zoom); Sichtkreis = reales Sehfeld des Fernglases
   const fv = Math.max(b, h) / 2 / Math.tan(hfov / 2 * Math.PI / 180) * optZoom;
-  const m = F / fv;
+  // nie kleiner als der Sichtkreis: sonst schwarze Ränder links/rechts (Hochformat, starker Kamera-Zoom)
+  const m = Math.max(F / fv, (2 * R) / Math.min(b, h));
   ctx.drawImage(video, C[0] - b * m / 2, C[1] - h * m / 2, b * m, h * m);
 }
 
@@ -601,7 +602,10 @@ async function kameraZoom() {
   if (!fz) { optZoom = 1; return; }
   const sehfeld = k.o.scheinbares_sehfeld_standard_deg / s.v;
   // Kamera so weit zoomen, dass ihr Bild noch etwas größer als das Sehfeld ist
-  const ziel = Math.max(fz.min, Math.min(fz.max, hfov / (sehfeld * 1.4)));
+  // maßgeblich ist die schmale Bildseite (im Hochformat die Breite)
+  const b = video.videoWidth || 16, hh = video.videoHeight || 9;
+  const schmal = 2 * Math.atan(Math.tan(hfov / 2 * Math.PI / 180) * Math.min(b, hh) / Math.max(b, hh)) * 180 / Math.PI;
+  const ziel = Math.max(fz.min, Math.min(fz.max, schmal / (sehfeld * 1.2)));
   try { await spur.applyConstraints({ advanced: [{ zoom: ziel }] }); optZoom = spur.getSettings().zoom ?? ziel; }
   catch { optZoom = 1; }
 }
