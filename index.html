@@ -35,11 +35,13 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 #los { background: var(--accent); color: #171000; border: 0; font-size: 18px; padding: 14px; }
 #meldung { color: #ff8a6a; min-height: 1.4em; }
 [hidden] { display: none !important; }
+#info { position: fixed; left: 6px; bottom: 4px; font: 10px/1.2 ui-monospace, monospace; color: #8a8f98; opacity: .8; pointer-events: none; }
 </style>
 </head>
 <body>
 <canvas id="bild" aria-label="Kamerabild im Fernglas-Sichtkreis mit Leuchtring"></canvas>
 <video id="video" playsinline muted hidden></video>
+<div id="info">v4</div>
 
 <div id="oben" hidden>
   <div id="status">Bereit</div>
@@ -553,6 +555,8 @@ function status() {
   if (a && e.zustand !== Z.BEREIT) t += ` · ${num(a.winkel, a.winkel < 10 ? 2 : 1)}°`;
   if (geraet.marken.length > 1) t += ` · Marke ${geraet.marken.length}/${k.f.max_markierungen}`;
   if ($('status').textContent !== t) $('status').textContent = t;
+  const i = `v4 · Video ${video.videoWidth}×${video.videoHeight} · Kamerazoom ${num(optZoom, 1)}× · Fläche ${W}×${H}`;
+  if ($('info').textContent !== i) $('info').textContent = i;
 }
 
 // ---------- Schleife ----------
